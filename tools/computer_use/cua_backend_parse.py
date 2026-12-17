@@ -53,9 +53,16 @@ def _action_result_from(name: str, ok: bool, message: str, meta: dict[str, Any],
     def _typed(value: Any, typ) -> Any:
         return value if isinstance(value, typ) else None
 
+    verified = _typed(_raw("verified"), bool)
+    if verified is None and ok:
+        # bring_to_front reports success as a code plus proof nested at `exact_window_effect.verified`; lifting only
+        # a True keeps it out of the `code is not None` escalation, and a False/absent value stays unproven.
+        nested = _raw("exact_window_effect")
+        verified = True if isinstance(nested, dict) and nested.get("verified") is True else None
+
     return ActionResult(
         ok=ok, action=name, message=message, meta=meta,
-        verified=_typed(_raw("verified"), bool), effect=_typed(_raw("effect"), str),
+        verified=verified, effect=_typed(_raw("effect"), str),
         escalation=_typed(_raw("escalation"), dict), path=_typed(_raw("path"), str),
         degraded=_typed(_raw("degraded"), bool),
         # What we asked for; the driver's `path` records the rung that ran.

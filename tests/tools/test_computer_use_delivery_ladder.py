@@ -173,6 +173,34 @@ def test_text_response_surfaces_fields_additively():
         assert k not in payload2
 
 
+def _bring_to_front_payload(effect: Any, *, is_error: bool = False) -> dict[str, Any]:
+    """Model-facing payload for a bring_to_front result carrying a success code and nested proof."""
+    from tools.computer_use.tool import _action_payload
+
+    meta = {} if effect is None else {"exact_window_effect": effect}
+    out = {"isError": is_error, "data": {}, "structuredContent": {
+        "code": "bring_to_front_exact_window_verified", **meta}}
+    return _action_payload(_make_backend(_FakeSession(out)).bring_to_front(pid=4242, window_id=7))
+
+
+def test_nested_exact_window_proof_on_success_code_is_done():
+    """Regression for #171545: a success `code` whose proof is nested in meta must not read as 'input did not land'."""
+    payload = _bring_to_front_payload({"verified": True})
+    assert payload["verified"] is True
+    assert payload["verdict"]["decision"] == "done"
+
+
+@pytest.mark.parametrize("effect", [{"verified": False}, {}, "verified", None])
+def test_unproven_nested_effect_keeps_escalation(effect):
+    assert _bring_to_front_payload(effect)["verdict"]["decision"] == "escalate"
+
+
+def test_nested_proof_does_not_rescue_a_transport_failure():
+    payload = _bring_to_front_payload({"verified": True}, is_error=True)
+    assert "verified" not in payload
+    assert payload["verdict"]["decision"] == "escalate"
+
+
 # ---------------------------------------------------------------------------
 # Phase B — delivery_mode threading + capability gating
 # ---------------------------------------------------------------------------
